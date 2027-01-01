@@ -46,3 +46,24 @@ Skill: `flutter-rust-android-gha` iron laws + verified matrix.
 Evidence: STATIC-ONLY until green Actions run uploads ANYVIDS-apk.
 
 - 2027-01-02 follow-up: platforms;android-37 missing on GHA image → compileSdk 36 + platform 36 only.
+
+## 2027-01-02 03:54 +07 — FIRST GREEN APK (VERIFIED)
+
+Run: https://github.com/BARTFLOYD/ANYVIDS/actions/runs/53197931734  
+SHA: `4f42d4f`  
+All 17 steps success.
+
+Artifacts:
+| Name | Size |
+|------|------|
+| ANYVIDS-apk | 33,261,832 bytes (~31.7 MB) |
+| anyvids-keystore | 2,774 bytes |
+| anyvids-source-zip | 20,876,550 bytes |
+
+Evidence level: **VERIFIED** (artifact uploaded).
+
+Skill applied: flutter-rust-android-gha v1.1 matrix
+- AGP 9.3.1 / Gradle 9.5.0 / KGP 2.4.20
+- NDK 28.2.13676358 (16 KB default)
+- compileSdk 36 + permission_handler_android override 13.0.1
+- Workflow order per iron laws
