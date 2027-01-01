@@ -12,6 +12,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:anyvids/core/rust/bridge.dart';
 import 'package:anyvids/core/scan/scanner.dart';
 
+const kVaultSaltKey = 'vault_salt_hex';
+
+String _deriveKeyIsolate(Map<String, String> args) {
+  return RustCore.instance.deriveKeySync(args['pin']!, args['salt']!, 120000);
+}
+
 /// Private vault. Files are AES-256-GCM encrypted by the Rust core.
 /// The decryption key is derived from the PIN via PBKDF2 and is never
 /// persisted; biometrics are only an entry gate (via local_auth).
@@ -28,8 +34,6 @@ class _VaultPageState extends State<VaultPage> {
   String? _keyHex; // in-memory only while unlocked
   String? _saltHex;
 
-  static const _kSalt = 'vault_salt_hex';
-
   @override
   void initState() {
     super.initState();
@@ -38,7 +42,7 @@ class _VaultPageState extends State<VaultPage> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final salt = prefs.getString(_kSalt);
+    final salt = prefs.getString(kVaultSaltKey);
     if (!mounted) return;
     setState(() {
       _hasSetup = salt != null;
@@ -54,10 +58,6 @@ class _VaultPageState extends State<VaultPage> {
       bytes[i] = rnd.nextInt(256);
     }
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  }
-
-  static Future<String> _deriveKeyIsolate(Map<String, String> args) {
-    return RustCore.instance.deriveKeySync(args['pin']!, args['salt']!, 120000);
   }
 
   Future<void> _setup() async {
@@ -94,7 +94,7 @@ class _VaultPageState extends State<VaultPage> {
     }
     final salt = await _newSalt();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kSalt, salt);
+    await prefs.setString(kVaultSaltKey, salt);
     if (!mounted) return;
     setState(() {
       _saltHex = salt;
@@ -111,7 +111,6 @@ class _VaultPageState extends State<VaultPage> {
       if (!can) return true; // no biometrics on device: PIN only
       return await auth.authenticate(
         localizedReason: 'Unlock your vault',
-        options: const AuthenticationOptions(biometricOnly: false),
       );
     } catch (_) {
       return true;
@@ -484,7 +483,7 @@ class _VaultFilesPageState extends State<_VaultFilesPage> {
       tmpMarker.deleteSync();
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kSalt, salt);
+      await prefs.setString(kVaultSaltKey, salt);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('PIN changed')));

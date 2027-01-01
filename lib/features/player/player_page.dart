@@ -12,6 +12,13 @@ import 'package:anyvids/core/scan/scanner.dart';
 import 'package:anyvids/core/settings/settings.dart';
 
 /// PiP + brightness via the native platform channel.
+
+Duration _clampDur(Duration v, Duration min, Duration max) {
+  if (v < min) return min;
+  if (v > max) return max;
+  return v;
+}
+
 class PlatformBridge {
   static const _ch = MethodChannel('anyvids/platform');
 
@@ -183,8 +190,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final dur = _player.state.duration;
     if (dur == Duration.zero) return;
     final delta = Duration(milliseconds: (dx * 90).round()); // ~90ms/px
-    final target = (_player.state.position + delta)
-        .clamp(Duration.zero, dur);
+    final target = _clampDur(_player.state.position + delta, Duration.zero, dur);
     _player.seek(target);
   }
 
@@ -216,7 +222,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void _onDoubleTapSeek(bool forward) {
     final dur = _player.state.duration;
     final delta = Duration(seconds: forward ? 10 : -10);
-    final target = (_player.state.position + delta).clamp(Duration.zero, dur);
+    final target = _clampDur(_player.state.position + delta, Duration.zero, dur);
     _player.seek(target);
     _flashOverlay(forward ? '+10s' : '-10s');
   }
@@ -432,7 +438,7 @@ class _PlayerPageState extends State<PlayerPage> {
             Positioned.fill(
               child: Video(
                 controller: _controller,
-                controls: NoVideoControls,
+                controls: null, // custom overlay
               ),
             ),
             // Gesture layer.
@@ -553,7 +559,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     }
                   : null,
             ),
-            StreamBuilder<PlaybackState>(
+            StreamBuilder<bool>(
               stream: _player.stream.playing,
               builder: (context, snap) {
                 final playing = snap.data ?? false;
