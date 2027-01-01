@@ -30,3 +30,17 @@ attempt, re-run. Update this table with each run (commit, result).
 - S7: Music tab + scan/list/play path.
 - Hallmark/impeccable/frontend-ui-engineering applied at Flutter token + shell level
   (native app, not web: no CSS floor; same craft constraints).
+
+## 2027-01-02 — flutter-rust-android-gha v1.1 applied
+
+Skill: `flutter-rust-android-gha` iron laws + verified matrix.
+
+| Pin | Was | Now |
+|-----|-----|-----|
+| AGP | 9.1.1 | **9.3.1** (Flutter 3.50 template) |
+| Gradle | 9.3.1 | **9.5.0** (required for AGP 9.3) |
+| KGP | 2.1.0 | **2.4.20** |
+| NDK | 27.0.12077973 | **28.2.13676358** (16 KB default) |
+| Workflow | empty-env fixed earlier | skill order + NDK r28 |
+
+Evidence: STATIC-ONLY until green Actions run uploads ANYVIDS-apk.
