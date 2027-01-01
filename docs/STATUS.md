@@ -67,3 +67,9 @@ Skill applied: flutter-rust-android-gha v1.1 matrix
 - NDK 28.2.13676358 (16 KB default)
 - compileSdk 36 + permission_handler_android override 13.0.1
 - Workflow order per iron laws
+
+## 2027-01-02 — Actions Node 24 deprecation cleanup
+
+- `actions/checkout@v4` → `@v5` (Node 24 runtime)
+- `actions/setup-java@v4` → `@v5` (deprecated v4)
+- `actions/upload-artifact@v4` → `@v5` (Node 24 runtime)
