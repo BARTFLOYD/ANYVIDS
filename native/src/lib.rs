@@ -14,7 +14,7 @@
 
 use std::ffi::{c_char, CStr, CString};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::os::raw::c_uint;
 use std::path::Path;
 
@@ -154,7 +154,7 @@ pub extern "C" fn anyvids_sha256_file(path: *const c_char) -> *mut c_char {
         Ok(f) => f,
         Err(e) => return err_json(&format!("open failed: {e}")),
     };
-    let mut reader = fs::BufReader::with_capacity(1024 * 1024, file);
+    let mut reader = BufReader::with_capacity(1024 * 1024, file);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 1024 * 1024];
     loop {
