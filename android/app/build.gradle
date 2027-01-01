@@ -17,7 +17,7 @@ def keystorePropertiesFile = rootProject.file("key.properties")
 
 android {
     namespace = "app.anyvids.player"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = "27.0.12077973"
 
     compileOptions {

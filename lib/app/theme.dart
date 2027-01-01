@@ -39,28 +39,35 @@ abstract final class AppSpace {
 
 abstract final class AppType {
   static TextTheme textTheme(ColorScheme scheme) {
-    final base = Typography.material2021(
-      platform: TargetPlatform.android,
-      colorScheme: scheme,
-    );
+    final base = Typography.material2021(platform: TargetPlatform.android)
+        .black
+        .apply(
+          bodyColor: scheme.onSurface,
+          displayColor: scheme.onSurface,
+        );
     return base.copyWith(
       titleLarge: base.titleLarge?.copyWith(
         fontWeight: FontWeight.w600,
         letterSpacing: -0.2,
+        color: scheme.onSurface,
       ),
       titleMedium: base.titleMedium?.copyWith(
         fontWeight: FontWeight.w600,
         letterSpacing: -0.1,
+        color: scheme.onSurface,
       ),
-      bodyLarge: base.bodyLarge?.copyWith(height: 1.35),
-      bodyMedium: base.bodyMedium?.copyWith(height: 1.35),
+      bodyLarge: base.bodyLarge?.copyWith(height: 1.35, color: scheme.onSurface),
+      bodyMedium:
+          base.bodyMedium?.copyWith(height: 1.35, color: scheme.onSurface),
       labelLarge: base.labelLarge?.copyWith(
         fontWeight: FontWeight.w500,
         letterSpacing: 0,
+        color: scheme.onSurface,
       ),
       labelSmall: base.labelSmall?.copyWith(
         letterSpacing: 0,
         fontWeight: FontWeight.w500,
+        color: scheme.onSurfaceVariant,
       ),
     );
   }
