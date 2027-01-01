@@ -42,3 +42,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# permission_handler 13.x resolves android 14.x which demands compileSdk 37
+# (platform package not available as android-37 on GHA). Pin android impl to 13.x.
+dependency_overrides:
+  permission_handler_android: 13.0.1
