@@ -44,3 +44,5 @@ Skill: `flutter-rust-android-gha` iron laws + verified matrix.
 | Workflow | empty-env fixed earlier | skill order + NDK r28 |
 
 Evidence: STATIC-ONLY until green Actions run uploads ANYVIDS-apk.
+
+- 2027-01-02 follow-up: platforms;android-37 missing on GHA image → compileSdk 36 + platform 36 only.
