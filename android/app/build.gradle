@@ -38,9 +38,15 @@ android {
     }
 
     if (keystorePropertiesFile.exists()) {
-        signingConfigs {
-            release {
-                storeFile file(keystoreProperties["storeFile"])
+        keystorePropertiesFile.withReader("UTF-8") { reader ->
+            keystoreProperties.load(reader)
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProperties["storeFile"] != null) {
+                storeFile rootProject.file(keystoreProperties["storeFile"])
                 storePassword keystoreProperties["storePassword"]
                 keyAlias keystoreProperties["keyAlias"]
                 keyPassword keystoreProperties["keyPassword"]
@@ -50,7 +56,7 @@ android {
 
     buildTypes {
         release {
-            if (keystorePropertiesFile.exists()) {
+            if (keystoreProperties["storeFile"] != null) {
                 signingConfig signingConfigs.release
             } else {
                 signingConfig signingConfigs.debug
@@ -65,11 +71,13 @@ flutter {
     source = "../.."
 }
 
-// Build the Rust core (cdylib) and place it into jniLibs before the
-// Android build packs it into the APK.
+// Build the Rust core only when the .so is missing (CI builds it earlier).
 tasks.register("buildRust", Exec) {
     workingDir = file("../../native")
     commandLine "cargo", "ndk", "-t", "arm64-v8a", "-o", "src/main/jniLibs", "build", "--release"
+    onlyIf {
+        !file("src/main/jniLibs/arm64-v8a/libanyvids_core.so").exists()
+    }
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {

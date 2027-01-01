@@ -68,12 +68,14 @@ jobs:
               -alias anyvids -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=ANYVIDS, OU=Personal, O=BXRTFLOYD, L=Bangkok, C=TH"
           fi
-          cat > android/key.properties <<EOF
-          storePassword=anyvids123
-          keyPassword=anyvids123
-          keyAlias=anyvids
-          storeFile=../anyvids.keystore
-          EOF
+          printf '%s\n' \
+            'storePassword=anyvids123' \
+            'keyPassword=anyvids123' \
+            'keyAlias=anyvids' \
+            'storeFile=app/anyvids.keystore' \
+            > android/key.properties
+          echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
 
       - name: Build release APK (arm64)
         run: flutter build apk --release --target-platform android-arm64
