@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
 
 import 'package:anyvids/core/db/db.dart';
 import 'package:anyvids/core/scan/scanner.dart';
@@ -306,20 +305,7 @@ class _VideoCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  FutureBuilder<String?>(
-                    future: VideoThumbnail.thumbnailFile(video: file.path),
-                    builder: (context, snap) {
-                      final path = snap.data;
-                      if (path != null && File(path).existsSync()) {
-                        return Image.file(File(path), fit: BoxFit.cover);
-                      }
-                      return ColoredBox(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: Icon(Icons.movie_outlined,
-                            color: theme.colorScheme.outline),
-                      );
-                    },
-                  ),
+                  _MediaThumb(path: file.path, kind: 'video'),
                   Positioned(
                     top: 4,
                     right: 4,
@@ -371,6 +357,35 @@ class _VideoCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Lightweight media tile art. No native thumbnail plugin (jcenter removed
+/// under Gradle 9). Extension-aware color + icon is deterministic and fast.
+class _MediaThumb extends StatelessWidget {
+  const _MediaThumb({required this.path, required this.kind});
+  final String path;
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ext = path.split('.').last.toLowerCase();
+    final (Color bg, IconData icon) = switch (ext) {
+      'mp4' || 'm4v' => (scheme.primaryContainer, Icons.movie_outlined),
+      'mkv' => (scheme.secondaryContainer, Icons.movie_filter_outlined),
+      'webm' => (scheme.tertiaryContainer, Icons.videocam_outlined),
+      'mp3' || 'm4a' || 'flac' || 'wav' || 'aac' || 'opus' =>
+        (scheme.primaryContainer, Icons.audiotrack),
+      _ => (scheme.surfaceContainerHighest, Icons.insert_drive_file_outlined),
+    };
+    return ColoredBox(
+      color: bg,
+      child: Center(
+        child: Icon(icon, size: 36, color: scheme.onPrimaryContainer.withValues(alpha: 0.7)),
       ),
     );
   }

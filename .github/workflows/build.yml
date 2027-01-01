@@ -27,6 +27,12 @@ jobs:
           flutter-version: 3.50.4
           channel: stable
 
+      - name: Android local.properties (required before any Gradle)
+        run: |
+          mkdir -p android
+          printf '%s\n' "flutter.sdk=$FLUTTER_ROOT" "sdk.dir=$ANDROID_HOME" > android/local.properties
+          cat android/local.properties
+
       - name: Rust stable + Android target
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -39,10 +45,6 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "ndk;27.0.12077973" "platforms;android-36" "build-tools;36.0.0" >/dev/null || true
-
-      - name: Generate Gradle wrapper (repo ships properties only)
-        working-directory: android
-        run: gradle wrapper --gradle-version 9.3.1 --no-daemon || echo "gradle not on PATH; flutter will handle it"
 
       - name: Build Rust core (arm64-v8a)
         working-directory: native
@@ -74,8 +76,6 @@ jobs:
             'keyAlias=anyvids' \
             'storeFile=app/anyvids.keystore' \
             > android/key.properties
-          echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
-          echo "sdk.dir=$ANDROID_HOME" >> android/local.properties
 
       - name: Build release APK (arm64)
         run: flutter build apk --release --target-platform android-arm64
@@ -93,12 +93,13 @@ jobs:
           path: android/app/anyvids.keystore
 
       - name: Upload source zip
+        if: always()
         run: |
           zip -qr anyvids-source.zip . \
             -x ".git/*" "build/*" "native/target/*" "*.keystore" "android/key.properties"
-        if: always()
 
       - name: Upload source
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: anyvids-source-zip

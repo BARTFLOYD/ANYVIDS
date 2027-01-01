@@ -95,8 +95,8 @@ Legend: [x] done, [~] partial, [ ] not started.
 - [x] S5 vault: PIN (+ fingerprint gate), import/encrypt, export/decrypt,
       AES-256-GCM Rust core
 - [x] S6 settings + themes (dark/light, accent, resume & autoplay defaults)
-- [~] S7 music player + playlists (audio browse exists; dedicated music
-      player UI + equalizer/booster is the next slice)
+- [~] S7 music player + playlists (Music tab + audio list + play-through
+      media_kit; equalizer/visual booster still open)
 - [ ] S8 ringtone cutter + video-to-MP3 (ffmpeg encode/export)
 - [ ] S9 junk cleaner module
 - [ ] S10 in-app browser + downloader (generic URL + clipboard; Cobalt

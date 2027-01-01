@@ -83,7 +83,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// Accent color as ARGB int. Default: indigo.
-  int get accentArgb => _ready ? (_prefs.getInt(_kAccent) ?? 0xFF6750A4) : 0xFF6750A4;
+  int get accentArgb => _ready ? (_prefs.getInt(_kAccent) ?? 0xFFE25B2A) : 0xFFE25B2A;
 
   Future<void> setAccentArgb(int argb) async {
     await _prefs.setInt(_kAccent, argb);

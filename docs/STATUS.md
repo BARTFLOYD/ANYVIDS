@@ -22,3 +22,11 @@ compiled here - no toolchain in the writing environment), UNVERIFIED, FAILED.
 
 If CI is red: copy the last ~50 error lines into the chat, one fix per
 attempt, re-run. Update this table with each run (commit, result).
+
+## 2027-01-02 craft pass
+
+- CI: local.properties before any Gradle; removed `video_thumbnail` (jcenter).
+- DESIGN.md + theme tokens (ink ladder, Ember default, type roles, 48dp targets).
+- S7: Music tab + scan/list/play path.
+- Hallmark/impeccable/frontend-ui-engineering applied at Flutter token + shell level
+  (native app, not web: no CSS floor; same craft constraints).
