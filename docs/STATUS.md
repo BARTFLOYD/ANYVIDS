@@ -1,0 +1,24 @@
+# ANYVIDS - Status & Verification Ledger
+
+Evidence levels: VERIFIED (named passing check), STATIC-ONLY (written but not
+compiled here - no toolchain in the writing environment), UNVERIFIED, FAILED.
+
+| Area | Status | Evidence |
+|---|---|---|
+| Feature map of XPlayer 3.0.1 | VERIFIED | Read from the APK: zip central directories, AndroidManifest.xml (inflated + parsed binary AXML), resources.arsc string pool, native lib list |
+| Dependency versions | VERIFIED | pub.dev + Flutter releases + developer.android.com fetched 2027-01-01 |
+| Flutter/Dart code (S0-S6) | STATIC-ONLY | No Flutter SDK in writing environment; first truth = CI `flutter build apk` |
+| Rust core | STATIC-ONLY | No cargo in writing environment; first truth = CI cargo-ndk step |
+| APK artifact | UNVERIFIED | Exists only after a green Actions run |
+| Runtime behavior on tablet | UNVERIFIED | Requires install; report back findings |
+
+## Build runs
+
+| Date | Commit | Result | Notes |
+|---|---|---|---|
+| (none yet) | - | - | Run Actions > Build ANYVIDS APK |
+
+## Failure protocol
+
+If CI is red: copy the last ~50 error lines into the chat, one fix per
+attempt, re-run. Update this table with each run (commit, result).

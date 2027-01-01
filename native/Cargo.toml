@@ -1,0 +1,20 @@
+[package]
+name = "anyvids_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "anyvids_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+walkdir = "2"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
