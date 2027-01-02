@@ -187,7 +187,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 secondary: const Icon(Icons.folder_special_outlined),
                 title: const Text('Deep scan (all files)'),
                 subtitle: const Text(
-                  'Off: MediaStore index (recommended). On: recursive scan — may need All files access.',
+                  'On: full recursive scan (default). Off: MediaStore index only.',
                 ),
                 value: s.deepScanEnabled,
                 onChanged: (v) async {

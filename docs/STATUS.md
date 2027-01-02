@@ -140,3 +140,10 @@ Permissions onboarding requests videos/audio first — not All-files.
 | M-12 | ServiceCompat.startForeground + FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK |
 
 See docs/AUDIT_2027-01-02.md for full append-only finding log.
+
+## 2027-01-02 — Single-user unrestricted charter
+
+- Deployment model: **sideload / single-user only** (`docs/DEPLOYMENT_MODEL.md`)
+- Deep scan **default ON**; onboarding requests All-files first
+- Play Store policy is **not** a design constraint
+- H-11 reclassified: MES is intentional capability, not a defect

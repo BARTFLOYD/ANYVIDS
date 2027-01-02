@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+/// First-run access gate. Single-user app: request the strongest useful
+/// storage access without policy trimming.
 class PermissionsPage extends StatefulWidget {
   const PermissionsPage({super.key, this.onGranted});
 
-  /// Called after media/storage permission is granted, to navigate onward.
   final VoidCallback? onGranted;
 
   @override
@@ -15,30 +16,30 @@ class _PermissionsPageState extends State<PermissionsPage> {
   bool _busy = false;
 
   Future<bool> _check() async {
+    if (await Permission.manageExternalStorage.isGranted) return true;
     if (await Permission.videos.isGranted || await Permission.audio.isGranted) {
       return true;
     }
     if (await Permission.storage.isGranted) return true;
-    if (await Permission.manageExternalStorage.isGranted) return true;
     return false;
   }
 
   Future<void> _request() async {
     setState(() => _busy = true);
     try {
-      // Prefer scoped media permissions (Play-friendly).
+      // Full access first (single-user, sideload — no Play policy gate).
+      final mes = await Permission.manageExternalStorage.request();
+      if (mes.isGranted) {
+        widget.onGranted?.call();
+        return;
+      }
+      // Fall back to media + legacy storage if MES denied by OS.
       final statuses = await [
         Permission.videos,
         Permission.audio,
+        Permission.storage,
       ].request();
-      var granted = statuses.values.any((s) => s.isGranted);
-      if (!granted) {
-        final storage = await Permission.storage.request();
-        granted = storage.isGranted;
-      }
-      // Do NOT request MANAGE_EXTERNAL_STORAGE here — optional deep scan
-      // is enabled later from Settings and requests it only then.
-      final ok = granted || await _check();
+      final ok = statuses.values.any((s) => s.isGranted) || await _check();
       if (!mounted) return;
       if (ok) {
         widget.onGranted?.call();
@@ -46,7 +47,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Media access is required for your library. You can enable it in system settings.',
+              'Storage access is required. Enable All files access in system settings.',
             ),
           ),
         );
@@ -71,13 +72,13 @@ class _PermissionsPageState extends State<PermissionsPage> {
               Icon(Icons.folder_open, size: 72, color: theme.colorScheme.primary),
               const SizedBox(height: 24),
               Text(
-                'Allow access to your media',
+                'Allow full media access',
                 style: theme.textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
               Text(
-                'ANYVIDS builds your library from videos and music already on this device. Nothing is uploaded.',
+                'ANYVIDS is a personal offline player. It scans and plays files on this device only — nothing is uploaded.',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),

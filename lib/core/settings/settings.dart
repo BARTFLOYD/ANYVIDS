@@ -91,10 +91,10 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// When true, library uses Rust recursive scan (may need All-files access).
-  /// Default false: MediaStore index (Play-friendly).
+  /// When true, library uses Rust recursive full-filesystem scan (All-files).
+  /// Single-user build: default ON — no capability restrictions.
   bool get deepScanEnabled =>
-      _ready && (_prefs.getBool(_kDeepScan) ?? false);
+      _ready && (_prefs.getBool(_kDeepScan) ?? true);
   Future<void> setDeepScanEnabled(bool v) async {
     await _prefs.setBool(_kDeepScan, v);
     notifyListeners();

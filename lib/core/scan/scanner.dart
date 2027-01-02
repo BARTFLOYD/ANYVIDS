@@ -35,7 +35,7 @@ class MediaFile {
   String get playable => (uri != null && uri!.isNotEmpty) ? uri! : path;
 }
 
-/// Discovers media via MediaStore (default) or Rust deep scan (optional).
+/// Discovers media via Rust deep scan (default, full access) or MediaStore.
 class MediaScanner {
   MediaScanner._();
 
@@ -89,7 +89,7 @@ class MediaScanner {
     }
   }
 
-  /// Primary entry: respects [SettingsService.deepScanEnabled].
+  /// Primary entry: respects [SettingsService.deepScanEnabled] (default deep).
   Future<List<MediaFile>> scanLibrary({String kind = 'all'}) async {
     final deep = SettingsService.instance.deepScanEnabled;
     if (deep) {
