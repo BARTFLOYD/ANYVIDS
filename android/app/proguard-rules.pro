@@ -53,3 +53,9 @@
 
 # Don't strip log for crash triage in first R8 wave
 -keepattributes EnclosingMethod,InnerClasses
+
+# Flutter deferred components / Play Core (not used — ignore missing refs)
+-dontwarn com.google.android.play.core.splitcompat.**
+-dontwarn com.google.android.play.core.splitinstall.**
+-dontwarn com.google.android.play.core.tasks.**
+-dontwarn com.google.android.play.core.**
