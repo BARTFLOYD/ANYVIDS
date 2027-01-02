@@ -2,18 +2,25 @@ package app.anyvids.player
 
 import android.app.PictureInPictureParams
 import android.content.ContentUris
+import android.content.Intent
 import android.os.Build
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : FlutterFragmentActivity() {
 
+    private var sessionEvents: EventChannel.EventSink? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        instance = this
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "anyvids/platform"
@@ -56,9 +63,46 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("mediastore", e.message, null)
                     }
                 }
+                "sessionStart" -> {
+                    val i = Intent(this, MediaPlaybackService::class.java)
+                    ContextCompat.startForegroundService(this, i)
+                    result.success(true)
+                }
+                "sessionUpdate" -> {
+                    val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
+                    val i = Intent(this, MediaPlaybackService::class.java).apply {
+                        action = MediaPlaybackService.ACTION_UPDATE
+                        putExtra(MediaPlaybackService.EXTRA_TITLE, args["title"] as? String ?: "ANYVIDS")
+                        putExtra(MediaPlaybackService.EXTRA_ARTIST, args["artist"] as? String ?: "")
+                        putExtra(MediaPlaybackService.EXTRA_PLAYING, args["playing"] as? Boolean ?: false)
+                        putExtra(MediaPlaybackService.EXTRA_POSITION, (args["position"] as? Number)?.toLong() ?: 0L)
+                        putExtra(MediaPlaybackService.EXTRA_DURATION, (args["duration"] as? Number)?.toLong() ?: 0L)
+                    }
+                    ContextCompat.startForegroundService(this, i)
+                    result.success(true)
+                }
+                "sessionStop" -> {
+                    val i = Intent(this, MediaPlaybackService::class.java).apply {
+                        action = MediaPlaybackService.ACTION_STOP
+                    }
+                    startService(i)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anyvids/session_events"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                sessionEvents = events
+            }
+            override fun onCancel(arguments: Any?) {
+                sessionEvents = null
+            }
+        })
     }
 
     private fun brightnessArg(arguments: Any?): Double {
@@ -69,7 +113,6 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    /** Returns JSON string: {"files":[{path,size,mtime,ext,kind,uri}, ...]} */
     private fun queryMediaStore(kind: String): String {
         val files = JSONArray()
         val resolver = contentResolver
@@ -92,7 +135,7 @@ class MainActivity : FlutterFragmentActivity() {
                     while (c.moveToNext()) {
                         val id = c.getLong(iId)
                         val size = c.getLong(iSize)
-                        val mtime = c.getLong(iDate) // DATE_MODIFIED is seconds
+                        val mtime = c.getLong(iDate)
                         val path = if (iData >= 0) c.getString(iData) ?: "" else ""
                         val uri = ContentUris.withAppendedId(collection, id).toString()
                         val name = if (path.isNotEmpty()) path.substringAfterLast('/') else "media_$id"
@@ -143,5 +186,15 @@ class MainActivity : FlutterFragmentActivity() {
         val root = JSONObject()
         root.put("files", files)
         return root.toString()
+    }
+
+    companion object {
+        @Volatile private var instance: MainActivity? = null
+
+        fun emitSessionEvent(data: Map<String, Any?>) {
+            instance?.runOnUiThread {
+                instance?.sessionEvents?.success(data)
+            }
+        }
     }
 }

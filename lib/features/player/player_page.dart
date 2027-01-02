@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:anyvids/core/db/db.dart';
@@ -21,6 +22,7 @@ Duration _clampDur(Duration v, Duration min, Duration max) {
 
 class PlatformBridge {
   static const _ch = MethodChannel('anyvids/platform');
+  static const _sessionEvents = EventChannel('anyvids/session_events');
 
   static Future<bool> isPipSupported() async {
     try {
@@ -48,6 +50,43 @@ class PlatformBridge {
     try {
       await _ch.invokeMethod<void>('setBrightness', {'value': v.clamp(0.01, 1.0)});
     } catch (_) {}
+  }
+
+  static Future<void> sessionStart() async {
+    try {
+      await _ch.invokeMethod<void>('sessionStart');
+    } catch (_) {}
+  }
+
+  static Future<void> sessionUpdate({
+    required String title,
+    String artist = '',
+    required bool playing,
+    required int positionMs,
+    required int durationMs,
+  }) async {
+    try {
+      await _ch.invokeMethod<void>('sessionUpdate', {
+        'title': title,
+        'artist': artist,
+        'playing': playing,
+        'position': positionMs,
+        'duration': durationMs,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> sessionStop() async {
+    try {
+      await _ch.invokeMethod<void>('sessionStop');
+    } catch (_) {}
+  }
+
+  static Stream<Map<Object?, Object?>> sessionEvents() {
+    return _sessionEvents.receiveBroadcastStream().map((e) {
+      if (e is Map) return Map<Object?, Object?>.from(e);
+      return <Object?, Object?>{};
+    });
   }
 }
 
@@ -83,6 +122,8 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _resumeDone = false;
   double? _savedVolumeBeforeMute;
   double? _prevBrightness;
+  StreamSubscription? _sessionSub;
+  Timer? _sessionPushTimer;
 
   @override
   void initState() {
@@ -97,6 +138,14 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) _prevBrightness = b;
     });
     _open(_current, resume: SettingsService.instance.resumeEnabled);
+    // Android 13+: notification permission for media controls.
+    Permission.notification.request().then((_) {});
+    PlatformBridge.sessionStart();
+    _sessionSub = PlatformBridge.sessionEvents().listen(_onSessionEvent);
+    // Push session metadata/state on a modest cadence while playing.
+    _sessionPushTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      _pushSessionState();
+    });
 
     _player.stream.error.listen((e) {
       if (!mounted) return;
@@ -423,6 +472,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _saveTimer?.cancel();
     _abTimer?.cancel();
     _overlayTimer?.cancel();
+    _sessionPushTimer?.cancel();
+    _sessionSub?.cancel();
+    PlatformBridge.sessionStop();
     WakelockPlus.disable();
     _player.dispose();
     final prev = _prevBrightness;

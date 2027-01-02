@@ -59,3 +59,8 @@
 -dontwarn com.google.android.play.core.splitinstall.**
 -dontwarn com.google.android.play.core.tasks.**
 -dontwarn com.google.android.play.core.**
+
+# Media session service
+-keep class app.anyvids.player.MediaPlaybackService { *; }
+-keep class android.support.v4.media.** { *; }
+-keep class androidx.media.** { *; }

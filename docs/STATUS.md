@@ -110,3 +110,12 @@ Permissions onboarding requests videos/audio first — not All-files.
 | Icon | Adaptive vector launcher (ember chevron on near-black) |
 | FGS | POST_NOTIFICATIONS; existing FOREGROUND_SERVICE_MEDIA_PLAYBACK |
 | Tests | scanner_test + theme_test; CI `flutter test` before APK |
+
+## 2027-01-02 — MediaSession + size report
+
+| Item | Detail |
+|------|--------|
+| MediaSession | Native FGS MediaPlaybackService + notification actions |
+| Dart bridge | sessionStart/Update/Stop + sessionEvents EventChannel |
+| Player | Push state 2s; handle play/pause/next/prev/seek/stop |
+| CI | Flutter tests + APK size in job summary |
