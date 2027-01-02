@@ -466,6 +466,53 @@ class _PlayerPageState extends State<PlayerPage> {
     return h > 0 ? '$h:$m:$s' : '$m:$s';
   }
 
+
+  void _pushSessionState() {
+    final playing = _player.state.playing;
+    PlatformBridge.sessionUpdate(
+      title: _current.name,
+      artist: _current.folder.split('/').last,
+      playing: playing,
+      positionMs: _player.state.position.inMilliseconds,
+      durationMs: _player.state.duration.inMilliseconds,
+    );
+  }
+
+  void _onSessionEvent(Map<Object?, Object?> event) {
+    final action = event['action'] as String?;
+    if (action == null) return;
+    switch (action) {
+      case 'play':
+        _player.play();
+        break;
+      case 'pause':
+        _player.pause();
+        break;
+      case 'next':
+        if (_index + 1 < widget.files.length) {
+          _index += 1;
+          _open(widget.files[_index], resume: false);
+        }
+        break;
+      case 'previous':
+        if (_index > 0) {
+          _index -= 1;
+          _open(widget.files[_index], resume: false);
+        }
+        break;
+      case 'stop':
+        _player.pause();
+        break;
+      case 'seek':
+        final pos = event['position'];
+        if (pos is num) {
+          _player.seek(Duration(milliseconds: pos.toInt()));
+        }
+        break;
+    }
+    _pushSessionState();
+  }
+
   @override
   void dispose() {
     _hideTimer?.cancel();
