@@ -79,7 +79,9 @@ class MainActivity : FlutterFragmentActivity() {
                         putExtra(MediaPlaybackService.EXTRA_DURATION, (args["duration"] as? Number)?.toLong() ?: 0L)
                         putExtra(MediaPlaybackService.EXTRA_ART_PATH, args["artPath"] as? String)
                     }
-                    ContextCompat.startForegroundService(this, i)
+                    // Updates must not re-issue startForegroundService every tick (A14 quirks).
+                    // Service already started via sessionStart; startService delivers onStartCommand.
+                    startService(i)
                     result.success(true)
                 }
                 "sessionStop" -> {

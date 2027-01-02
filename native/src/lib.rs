@@ -236,31 +236,11 @@ fn chunk_nonce_v2(base: &[u8; 12], index: u64) -> [u8; 12] {
     n
 }
 
-fn random_bytes<const N: usize>() -> [u8; N] {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    // Prefer getrandom via std if available; fall back to mixing time+pid.
+/// Cryptographically secure bytes. Fail closed — never return weak entropy.
+fn random_bytes<const N: usize>() -> Result<[u8; N], String> {
     let mut out = [0u8; N];
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        if let Ok(f) = std::fs::File::open("/dev/urandom") {
-            use std::io::Read;
-            let mut f = f;
-            if f.read_exact(&mut out).is_ok() {
-                return out;
-            }
-        }
-    }
-    // Last-resort mixer (should not run on Android/Linux with urandom).
-    let mut h = DefaultHasher::new();
-    std::time::SystemTime::now().hash(&mut h);
-    std::process::id().hash(&mut h);
-    let mut seed = h.finish();
-    for b in out.iter_mut() {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-        *b = (seed >> 33) as u8;
-    }
-    out
+    getrandom::getrandom(&mut out).map_err(|e| format!("CSPRNG failure: {e}"))?;
+    Ok(out)
 }
 
 /// Encrypt `input` into `output` with AES-256-GCM (key_hex = 64 hex chars).
@@ -294,8 +274,14 @@ pub extern "C" fn anyvids_encrypt_file(
         Err(e) => return err_json(&format!("create output failed: {e}")),
     };
 
-    let file_id: [u8; FILE_ID_LEN] = random_bytes();
-    let base_nonce: [u8; BASE_NONCE_LEN] = random_bytes();
+    let file_id: [u8; FILE_ID_LEN] = match random_bytes() {
+        Ok(v) => v,
+        Err(e) => return err_json(&e),
+    };
+    let base_nonce: [u8; BASE_NONCE_LEN] = match random_bytes() {
+        Ok(v) => v,
+        Err(e) => return err_json(&e),
+    };
     if dst.write_all(MAGIC_V2).is_err()
         || dst.write_all(&file_id).is_err()
         || dst.write_all(&base_nonce).is_err()

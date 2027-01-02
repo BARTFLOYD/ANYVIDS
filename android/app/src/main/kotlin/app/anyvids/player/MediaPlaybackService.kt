@@ -14,6 +14,8 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import android.content.pm.ServiceInfo
 import androidx.media.app.NotificationCompat as MediaNotificationCompat
 
 /**
@@ -81,7 +83,14 @@ class MediaPlaybackService : Service() {
                 publishState()
             }
             else -> {
-                startForeground(NOTIF_ID, buildNotification())
+                ServiceCompat.startForeground(
+            this,
+            NOTIF_ID,
+            buildNotification(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            else 0
+        )
             }
         }
         return START_STICKY
@@ -113,7 +122,14 @@ class MediaPlaybackService : Service() {
                 .setBufferedPosition(lastDuration.coerceAtLeast(0L))
                 .build()
         )
-        startForeground(NOTIF_ID, buildNotification())
+        ServiceCompat.startForeground(
+            this,
+            NOTIF_ID,
+            buildNotification(),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            else 0
+        )
     }
 
     private fun buildNotification(): Notification {

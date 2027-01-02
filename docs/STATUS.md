@@ -127,3 +127,16 @@ Permissions onboarding requests videos/audio first — not All-files.
 | MediaSession | ACTION_SEEK_TO + duration metadata (seekable timeline) |
 | Artwork | METADATA_KEY_ART/ALBUM_ART + notification large icon; default + optional file path |
 | Icons | mipmap mdpi–xxxhdpi PNG launcher + adaptive layers + 512px media artwork |
+
+## 2027-01-02 — Exhaustive audit hardening pass
+
+| ID | Fix |
+|----|-----|
+| C-10 | getrandom CSPRNG; remove weak time/pid entropy fallback |
+| H-10 | sessionUpdate uses startService (not startForegroundService spam) |
+| H-12 | CI uploads R8 mapping.txt |
+| M-10 | artPath only for image extensions |
+| M-11 | `cargo test` in CI |
+| M-12 | ServiceCompat.startForeground + FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK |
+
+See docs/AUDIT_2027-01-02.md for full append-only finding log.

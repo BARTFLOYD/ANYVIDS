@@ -471,8 +471,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _pushSessionState() {
     final playing = _player.state.playing;
+    // Only image paths are valid BitmapFactory inputs; video paths are not artwork.
     final path = _current.path;
-    final art = (!path.startsWith('content://') && path.isNotEmpty) ? path : null;
+    final lower = path.toLowerCase();
+    final isImage = lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+    final art = (!path.startsWith('content://') && isImage) ? path : null;
     PlatformBridge.sessionUpdate(
       title: _current.name,
       artist: _current.folder.split('/').last,
