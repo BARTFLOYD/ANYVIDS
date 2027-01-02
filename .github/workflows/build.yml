@@ -94,16 +94,27 @@ jobs:
       - name: Report APK size
         run: |
           set -euo pipefail
-          apk=$(ls -1 build/app/outputs/flutter-apk/app-*-release.apk | head -1)
+          dir=build/app/outputs/flutter-apk
+          apk=""
+          for cand in "$dir/app-release.apk" "$dir"/app-*-release.apk; do
+            if [ -f "$cand" ]; then apk="$cand"; break; fi
+          done
+          if [ -z "$apk" ]; then
+            echo "No release APK under $dir" >&2
+            ls -la "$dir" || true
+            exit 1
+          fi
           bytes=$(stat -c%s "$apk")
           mb=$(awk -v b="$bytes" 'BEGIN{printf "%.2f", b/1024/1024}')
           echo "apk=$apk"
           echo "bytes=$bytes"
           echo "size_mb=$mb"
-          echo "### APK size" >> "$GITHUB_STEP_SUMMARY"
-          echo "- file: \`$(basename "$apk")\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- size: **${mb} MB** ($bytes bytes)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- R8: enabled (minify + shrink)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### APK size"
+            echo "- file: $(basename "$apk")"
+            echo "- size: **${mb} MB** ($bytes bytes)"
+            echo "- R8: enabled (minify + shrink)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v5
