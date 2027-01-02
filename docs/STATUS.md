@@ -119,3 +119,11 @@ Permissions onboarding requests videos/audio first — not All-files.
 | Dart bridge | sessionStart/Update/Stop + sessionEvents EventChannel |
 | Player | Push state 2s; handle play/pause/next/prev/seek/stop |
 | CI | Flutter tests + APK size in job summary |
+
+## 2027-01-02 — Lock-screen seek + raster icons
+
+| Item | Detail |
+|------|--------|
+| MediaSession | ACTION_SEEK_TO + duration metadata (seekable timeline) |
+| Artwork | METADATA_KEY_ART/ALBUM_ART + notification large icon; default + optional file path |
+| Icons | mipmap mdpi–xxxhdpi PNG launcher + adaptive layers + 512px media artwork |

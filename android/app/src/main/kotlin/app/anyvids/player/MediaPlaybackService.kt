@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.IBinder
 import android.support.v4.media.MediaMetadataCompat
@@ -15,25 +17,41 @@ import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat as MediaNotificationCompat
 
 /**
- * Foreground media-playback service driving a MediaSession + notification.
- * Playback itself stays in Flutter/media_kit; this service only surfaces
- * system controls and keeps the process eligible under Android 14+ rules.
+ * Foreground media-playback service: MediaSession with seekable timeline,
+ * artwork, and MediaStyle notification. Playback stays in Flutter/media_kit.
  */
 class MediaPlaybackService : Service() {
 
     private var session: MediaSessionCompat? = null
+    private var lastTitle: String = "ANYVIDS"
+    private var lastArtist: String = ""
+    private var lastPlaying: Boolean = false
+    private var lastPosition: Long = 0L
+    private var lastDuration: Long = 0L
+    private var lastArt: Bitmap? = null
+    private var defaultArt: Bitmap? = null
 
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
+        defaultArt = BitmapFactory.decodeResource(resources, R.drawable.ic_media_artwork)
         session = MediaSessionCompat(this, "anyvids").also { s ->
+            s.setFlags(
+                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+            )
             s.setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() = emit("play")
                 override fun onPause() = emit("pause")
                 override fun onSkipToNext() = emit("next")
                 override fun onSkipToPrevious() = emit("previous")
                 override fun onStop() = emit("stop")
-                override fun onSeekTo(pos: Long) = emit("seek", pos)
+                override fun onSeekTo(pos: Long) {
+                    lastPosition = pos.coerceAtLeast(0L)
+                    emit("seek", lastPosition)
+                    // Optimistic UI update so seek bar does not jump back.
+                    publishState()
+                }
             })
             s.isActive = true
         }
@@ -51,62 +69,60 @@ class MediaPlaybackService : Service() {
             ACTION_NEXT -> emit("next")
             ACTION_PREV -> emit("previous")
             ACTION_UPDATE -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: "ANYVIDS"
-                val artist = intent.getStringExtra(EXTRA_ARTIST) ?: ""
-                val playing = intent.getBooleanExtra(EXTRA_PLAYING, false)
-                val position = intent.getLongExtra(EXTRA_POSITION, 0L)
-                val duration = intent.getLongExtra(EXTRA_DURATION, 0L)
-                applyState(title, artist, playing, position, duration)
+                lastTitle = intent.getStringExtra(EXTRA_TITLE) ?: "ANYVIDS"
+                lastArtist = intent.getStringExtra(EXTRA_ARTIST) ?: ""
+                lastPlaying = intent.getBooleanExtra(EXTRA_PLAYING, false)
+                lastPosition = intent.getLongExtra(EXTRA_POSITION, 0L)
+                lastDuration = intent.getLongExtra(EXTRA_DURATION, 0L)
+                val artPath = intent.getStringExtra(EXTRA_ART_PATH)
+                if (!artPath.isNullOrBlank()) {
+                    loadArt(artPath)?.let { lastArt = it }
+                }
+                publishState()
             }
             else -> {
-                // Start in foreground immediately with idle notification.
-                startForeground(NOTIF_ID, buildNotification("ANYVIDS", "", false))
+                startForeground(NOTIF_ID, buildNotification())
             }
         }
         return START_STICKY
     }
 
-    private fun applyState(
-        title: String,
-        artist: String,
-        playing: Boolean,
-        position: Long,
-        duration: Long,
-    ) {
+    private fun publishState() {
         val s = session ?: return
-        s.setMetadata(
-            MediaMetadataCompat.Builder()
-                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
-                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-                .build()
-        )
-        val state = if (playing) PlaybackStateCompat.STATE_PLAYING
+        val art = lastArt ?: defaultArt
+        val meta = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, lastTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, lastArtist)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, lastTitle)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, lastArtist)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, lastDuration.coerceAtLeast(0L))
+        if (art != null) {
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, art)
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, art)
+        }
+        s.setMetadata(meta.build())
+
+        val state = if (lastPlaying) PlaybackStateCompat.STATE_PLAYING
         else PlaybackStateCompat.STATE_PAUSED
+        val speed = if (lastPlaying) 1.0f else 0f
         s.setPlaybackState(
             PlaybackStateCompat.Builder()
-                .setActions(
-                    PlaybackStateCompat.ACTION_PLAY or
-                        PlaybackStateCompat.ACTION_PAUSE or
-                        PlaybackStateCompat.ACTION_PLAY_PAUSE or
-                        PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
-                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                        PlaybackStateCompat.ACTION_SEEK_TO or
-                        PlaybackStateCompat.ACTION_STOP
-                )
-                .setState(state, position, if (playing) 1.0f else 0f)
+                .setActions(ACTIONS)
+                .setState(state, lastPosition.coerceAtLeast(0L), speed)
+                .setBufferedPosition(lastDuration.coerceAtLeast(0L))
                 .build()
         )
-        startForeground(NOTIF_ID, buildNotification(title, artist, playing))
+        startForeground(NOTIF_ID, buildNotification())
     }
 
-    private fun buildNotification(title: String, artist: String, playing: Boolean): Notification {
+    private fun buildNotification(): Notification {
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val contentPi = PendingIntent.getActivity(
             this, 0, launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val playPauseAction = if (playing) {
+        val playPause = if (lastPlaying) {
             NotificationCompat.Action(
                 android.R.drawable.ic_media_pause, "Pause",
                 servicePi(ACTION_PAUSE, 1)
@@ -117,21 +133,23 @@ class MediaPlaybackService : Service() {
                 servicePi(ACTION_PLAY, 2)
             )
         }
+        val art = lastArt ?: defaultArt
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(artist)
+            .setContentTitle(lastTitle)
+            .setContentText(lastArtist)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(contentPi)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
-            .setOngoing(playing)
+            .setOngoing(lastPlaying)
+            .setShowWhen(false)
             .addAction(
                 NotificationCompat.Action(
                     android.R.drawable.ic_media_previous, "Prev",
                     servicePi(ACTION_PREV, 3)
                 )
             )
-            .addAction(playPauseAction)
+            .addAction(playPause)
             .addAction(
                 NotificationCompat.Action(
                     android.R.drawable.ic_media_next, "Next",
@@ -145,7 +163,28 @@ class MediaPlaybackService : Service() {
             )
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (art != null) {
+            builder.setLargeIcon(art)
+        }
         return builder.build()
+    }
+
+    private fun loadArt(path: String): Bitmap? {
+        return try {
+            val opts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeFile(path, opts)
+            var sample = 1
+            val max = 512
+            while (opts.outWidth / sample > max || opts.outHeight / sample > max) {
+                sample *= 2
+            }
+            val decode = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(path, decode)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun servicePi(action: String, req: Int): PendingIntent {
@@ -181,6 +220,7 @@ class MediaPlaybackService : Service() {
         session?.isActive = false
         session?.release()
         session = null
+        lastArt = null
         super.onDestroy()
     }
 
@@ -200,5 +240,15 @@ class MediaPlaybackService : Service() {
         const val EXTRA_PLAYING = "playing"
         const val EXTRA_POSITION = "position"
         const val EXTRA_DURATION = "duration"
+        const val EXTRA_ART_PATH = "artPath"
+
+        private val ACTIONS =
+            (PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackStateCompat.ACTION_SEEK_TO or
+                PlaybackStateCompat.ACTION_STOP).toLong()
     }
 }

@@ -64,6 +64,7 @@ class PlatformBridge {
     required bool playing,
     required int positionMs,
     required int durationMs,
+    String? artPath,
   }) async {
     try {
       await _ch.invokeMethod<void>('sessionUpdate', {
@@ -72,6 +73,7 @@ class PlatformBridge {
         'playing': playing,
         'position': positionMs,
         'duration': durationMs,
+        if (artPath != null) 'artPath': artPath,
       });
     } catch (_) {}
   }
@@ -469,12 +471,15 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _pushSessionState() {
     final playing = _player.state.playing;
+    final path = _current.path;
+    final art = (!path.startsWith('content://') && path.isNotEmpty) ? path : null;
     PlatformBridge.sessionUpdate(
       title: _current.name,
       artist: _current.folder.split('/').last,
       playing: playing,
       positionMs: _player.state.position.inMilliseconds,
       durationMs: _player.state.duration.inMilliseconds,
+      artPath: art,
     );
   }
 

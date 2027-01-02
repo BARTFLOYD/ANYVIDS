@@ -77,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
                         putExtra(MediaPlaybackService.EXTRA_PLAYING, args["playing"] as? Boolean ?: false)
                         putExtra(MediaPlaybackService.EXTRA_POSITION, (args["position"] as? Number)?.toLong() ?: 0L)
                         putExtra(MediaPlaybackService.EXTRA_DURATION, (args["duration"] as? Number)?.toLong() ?: 0L)
+                        putExtra(MediaPlaybackService.EXTRA_ART_PATH, args["artPath"] as? String)
                     }
                     ContextCompat.startForegroundService(this, i)
                     result.success(true)
