@@ -101,3 +101,12 @@ Rust unit test `avenc2_roundtrip_and_distinct_nonces` added (run in CI/native ho
 | Player | Open `playable` (content URI or path) |
 
 Permissions onboarding requests videos/audio first — not All-files.
+
+## 2027-01-02 — Wave 3 R8, icon, tests
+
+| ID | Fix |
+|----|-----|
+| R8 | minifyEnabled + shrinkResources + proguard-rules.pro (media_kit, FFI, Flutter, local_auth) |
+| Icon | Adaptive vector launcher (ember chevron on near-black) |
+| FGS | POST_NOTIFICATIONS; existing FOREGROUND_SERVICE_MEDIA_PLAYBACK |
+| Tests | scanner_test + theme_test; CI `flutter test` before APK |
