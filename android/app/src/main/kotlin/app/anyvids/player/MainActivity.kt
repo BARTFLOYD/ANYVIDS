@@ -32,7 +32,7 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
                 "setBrightness" -> {
-                    val v = (call.arguments as? Number)?.toDouble() ?: 0.5
+                    val v = brightnessArg(call.arguments)
                     runOnUiThread {
                         val lp = window.attributes
                         lp.screenBrightness = v.coerceIn(0.01, 1.0).toFloat()
@@ -46,6 +46,15 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    /** Accept bare Number or {"value": Number} from Dart MethodChannel. */
+    private fun brightnessArg(arguments: Any?): Double {
+        return when (arguments) {
+            is Number -> arguments.toDouble()
+            is Map<*, *> -> (arguments["value"] as? Number)?.toDouble() ?: 0.5
+            else -> 0.5
         }
     }
 }

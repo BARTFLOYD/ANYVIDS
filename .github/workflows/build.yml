@@ -94,11 +94,6 @@ jobs:
           name: ANYVIDS-apk
           path: build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload keystore
-        uses: actions/upload-artifact@v5
-        with:
-          name: anyvids-keystore
-          path: android/app/anyvids.keystore
 
       - name: Upload source zip
         if: always()

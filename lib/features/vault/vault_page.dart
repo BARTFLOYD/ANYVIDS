@@ -104,16 +104,30 @@ class _VaultPageState extends State<VaultPage> {
         const SnackBar(content: Text('Vault created. PIN required to unlock.')));
   }
 
+  /// Returns true if unlock may proceed to PIN.
+  /// - No biometric hardware / not enrolled → true (PIN-only).
+  /// - User success → true.
+  /// - User cancel or error → false (do not fail-open).
   Future<bool> _biometricGate() async {
     final auth = LocalAuthentication();
     try {
-      final can = await auth.canCheckBiometrics || await auth.isDeviceSupported();
-      if (!can) return true; // no biometrics on device: PIN only
-      return await auth.authenticate(
+      final canCheck = await auth.canCheckBiometrics;
+      final supported = await auth.isDeviceSupported();
+      if (!canCheck && !supported) return true;
+      final enrolled = await auth.getAvailableBiometrics();
+      if (enrolled.isEmpty && !canCheck) return true;
+      final ok = await auth.authenticate(
         localizedReason: 'Unlock your vault',
       );
-    } catch (_) {
-      return true;
+      return ok;
+    } catch (e) {
+      // Fail closed: cancel/error must not proceed to PIN (H-02).
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Biometric failed: $e')),
+        );
+      }
+      return false;
     }
   }
 
@@ -342,17 +356,71 @@ class _VaultFilesPageState extends State<_VaultFilesPage> {
     final d = await _dir();
     if (!d.existsSync()) d.createSync(recursive: true);
     final encPath = '${d.path}/${picked.name}.avenc';
+    // H-01: default is copy (keep original). Optional destructive move.
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import to vault'),
+        content: Text(
+          'Add "${picked.name}" to the vault?\n\n'
+          'Copy keeps the original file. Move encrypts then deletes the original.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Copy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Move'),
+          ),
+        ],
+      ),
+    );
+    if (move == null) return;
     try {
       await compute(_encryptIsolate, {
         'input': picked.path,
         'output': encPath,
         'key': widget.keyHex,
       });
-      await File(picked.path).delete(); // remove original
+      if (move == true) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Delete original?'),
+            content: Text(
+              'Permanently delete the original file?\n${picked.path}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Keep original'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Delete original'),
+              ),
+            ],
+          ),
+        );
+        if (confirm == true) {
+          await File(picked.path).delete();
+        }
+      }
       await _reload();
       if (mounted) {
+        final mode = move == true ? 'moved' : 'copied';
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Imported ${picked.name} (original deleted)')));
+          SnackBar(content: Text('Imported ${picked.name} ($mode)')),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -363,8 +431,10 @@ class _VaultFilesPageState extends State<_VaultFilesPage> {
   }
 
   Future<void> _export((String, String) rec) async {
-    final tmpDir = Directory.systemTemp;
-    final tmpPath = '${tmpDir.path}/${rec.$2}';
+    // App-private cache only — never system temp (C-02).
+    final cache = await getTemporaryDirectory();
+    final tmpPath = '${cache.path}/vault_export_${rec.$2}';
+    final tmp = File(tmpPath);
     try {
       await compute(_decryptIsolate, {
         'input': rec.$1,
@@ -379,6 +449,10 @@ class _VaultFilesPageState extends State<_VaultFilesPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Export failed: $e')));
       }
+    } finally {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync();
+      } catch (_) {}
     }
   }
 

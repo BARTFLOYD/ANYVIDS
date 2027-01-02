@@ -73,3 +73,20 @@ Skill applied: flutter-rust-android-gha v1.1 matrix
 - `actions/checkout@v4` → `@v5` (Node 24 runtime)
 - `actions/setup-java@v4` → `@v5` (deprecated v4)
 - `actions/upload-artifact@v4` → `@v5` (Node 24 runtime)
+
+## 2027-01-02 — Wave 0+1 remediation (security)
+
+Applied audit remediation without capability loss:
+
+| ID | Fix |
+|----|-----|
+| C-01 | AVENC2: random file_id + base_nonce; dual decrypt AVENC1+AVENC2 |
+| C-02 | Export decrypt to app cache only + finally delete |
+| H-01 | Import default Copy; Move requires double confirm |
+| H-02 | Biometric fail-closed (cancel/error aborts) |
+| H-03 | Brightness MethodChannel accepts Map or Number; restore prior brightness |
+| H-05 | Stop uploading keystore artifact |
+| H-07 | Remove usesCleartextTraffic |
+| M-02/M-03 | Remove unused riverpod + home_widget |
+
+Rust unit test `avenc2_roundtrip_and_distinct_nonces` added (run in CI/native host).

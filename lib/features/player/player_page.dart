@@ -82,6 +82,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   bool _resumeDone = false;
   double? _savedVolumeBeforeMute;
+  double? _prevBrightness;
 
   @override
   void initState() {
@@ -92,6 +93,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _player = Player();
     _controller = VideoController(_player);
     WakelockPlus.enable();
+    PlatformBridge.getBrightness().then((b) {
+      if (mounted) _prevBrightness = b;
+    });
     _open(_current, resume: SettingsService.instance.resumeEnabled);
 
     _player.stream.error.listen((e) {
@@ -421,7 +425,10 @@ class _PlayerPageState extends State<PlayerPage> {
     _overlayTimer?.cancel();
     WakelockPlus.disable();
     _player.dispose();
-    PlatformBridge.setBrightness(0.5);
+    final prev = _prevBrightness;
+    if (prev != null) {
+      PlatformBridge.setBrightness(prev);
+    }
     super.dispose();
   }
 

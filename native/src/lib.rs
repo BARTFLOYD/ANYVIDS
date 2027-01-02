@@ -5,12 +5,21 @@
 //! NUL-terminated). The caller MUST release each returned pointer with
 //! `anyvids_free_string`.
 //!
-//! Vault file format (AVENC1):
-//!   bytes 0..6    magic "AVENC1"
-//!   then per 4 MiB plaintext chunk:
-//!     u32 LE      ciphertext length (plaintext + 16-byte GCM tag)
-//!     ciphertext  AES-256-GCM(chunk, nonce = 0000 || u64 BE chunk_index)
-//!   The chunk index is bound as AAD, so chunks cannot be reordered.
+//! Vault file formats:
+//!
+//! AVENC1 (legacy, still decryptable):
+//!   magic "AVENC1"
+//!   per 4 MiB chunk: u32 LE ct_len | ciphertext | tag
+//!   nonce = 0000 || u64 BE chunk_index  (UNSAFE across files under one key)
+//!
+//! AVENC2 (current):
+//!   magic "AVENC2"
+//!   file_id[16]   random, unique per file
+//!   base_nonce[12] random, unique per file
+//!   per 4 MiB chunk: u32 LE ct_len | ciphertext | tag
+//!   nonce = base_nonce with last 8 bytes XOR chunk_index_be
+//!   AAD = file_id || chunk_index_be
+//!   Same vault key may encrypt many files without (key,nonce) reuse.
 
 use std::ffi::{c_char, CStr, CString};
 use std::fs;
@@ -23,9 +32,12 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
-const MAGIC: &[u8; 6] = b"AVENC1";
+const MAGIC_V1: &[u8; 6] = b"AVENC1";
+const MAGIC_V2: &[u8; 6] = b"AVENC2";
 const CHUNK_SIZE: usize = 4 * 1024 * 1024;
 const TAG_LEN: usize = 16;
+const FILE_ID_LEN: usize = 16;
+const BASE_NONCE_LEN: usize = 12;
 
 const VIDEO_EXTS: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "webm", "m4v", "3gp", "3gpp", "ts", "wmv",
@@ -208,14 +220,51 @@ fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-fn chunk_nonce(index: u64) -> [u8; 12] {
+fn chunk_nonce_v1(index: u64) -> [u8; 12] {
     let mut n = [0u8; 12];
     n[4..12].copy_from_slice(&index.to_be_bytes());
     n
 }
 
+/// Derive per-chunk nonce from per-file base_nonce (AVENC2).
+fn chunk_nonce_v2(base: &[u8; 12], index: u64) -> [u8; 12] {
+    let mut n = *base;
+    let idx = index.to_be_bytes();
+    for i in 0..8 {
+        n[4 + i] ^= idx[i];
+    }
+    n
+}
+
+fn random_bytes<const N: usize>() -> [u8; N] {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    // Prefer getrandom via std if available; fall back to mixing time+pid.
+    let mut out = [0u8; N];
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        if let Ok(f) = std::fs::File::open("/dev/urandom") {
+            use std::io::Read;
+            let mut f = f;
+            if f.read_exact(&mut out).is_ok() {
+                return out;
+            }
+        }
+    }
+    // Last-resort mixer (should not run on Android/Linux with urandom).
+    let mut h = DefaultHasher::new();
+    std::time::SystemTime::now().hash(&mut h);
+    std::process::id().hash(&mut h);
+    let mut seed = h.finish();
+    for b in out.iter_mut() {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        *b = (seed >> 33) as u8;
+    }
+    out
+}
+
 /// Encrypt `input` into `output` with AES-256-GCM (key_hex = 64 hex chars).
-/// Returns {"ok":true} or {"error"}.
+/// Writes AVENC2 (unique file_id + base_nonce). Returns {"ok":true} or {"error"}.
 #[no_mangle]
 pub extern "C" fn anyvids_encrypt_file(
     input: *const c_char,
@@ -244,8 +293,14 @@ pub extern "C" fn anyvids_encrypt_file(
         Ok(f) => f,
         Err(e) => return err_json(&format!("create output failed: {e}")),
     };
-    if let Err(e) = dst.write_all(MAGIC) {
-        return err_json(&format!("write header failed: {e}"));
+
+    let file_id: [u8; FILE_ID_LEN] = random_bytes();
+    let base_nonce: [u8; BASE_NONCE_LEN] = random_bytes();
+    if dst.write_all(MAGIC_V2).is_err()
+        || dst.write_all(&file_id).is_err()
+        || dst.write_all(&base_nonce).is_err()
+    {
+        return err_json("write header failed");
     }
 
     let mut buf = vec![0u8; CHUNK_SIZE];
@@ -263,9 +318,11 @@ pub extern "C" fn anyvids_encrypt_file(
         if n == 0 {
             break;
         }
-        let nonce_bytes = chunk_nonce(index);
+        let nonce_bytes = chunk_nonce_v2(&base_nonce, index);
         let nonce = Nonce::from_slice(&nonce_bytes);
-        let aad = index.to_be_bytes();
+        let mut aad = [0u8; FILE_ID_LEN + 8];
+        aad[..FILE_ID_LEN].copy_from_slice(&file_id);
+        aad[FILE_ID_LEN..].copy_from_slice(&index.to_be_bytes());
         let tag = match cipher.encrypt_in_place_detached(nonce, &aad, &mut buf[..n]) {
             Ok(t) => t,
             Err(_) => return err_json("encryption failed"),
@@ -288,7 +345,7 @@ pub extern "C" fn anyvids_encrypt_file(
     json_out(serde_json::json!({ "ok": true }))
 }
 
-/// Decrypt an AVENC1 file. Returns {"ok":true} or {"error"}.
+/// Decrypt AVENC1 or AVENC2. Returns {"ok":true} or {"error"}.
 #[no_mangle]
 pub extern "C" fn anyvids_decrypt_file(
     input: *const c_char,
@@ -314,9 +371,23 @@ pub extern "C" fn anyvids_decrypt_file(
         Err(e) => return err_json(&format!("open input failed: {e}")),
     };
     let mut magic = [0u8; 6];
-    if src.read_exact(&mut magic).is_err() || &magic != MAGIC {
+    if src.read_exact(&mut magic).is_err() {
         return err_json("not an ANYVIDS encrypted file");
     }
+    let is_v2 = &magic == MAGIC_V2;
+    let is_v1 = &magic == MAGIC_V1;
+    if !is_v1 && !is_v2 {
+        return err_json("not an ANYVIDS encrypted file");
+    }
+
+    let mut file_id = [0u8; FILE_ID_LEN];
+    let mut base_nonce = [0u8; BASE_NONCE_LEN];
+    if is_v2 {
+        if src.read_exact(&mut file_id).is_err() || src.read_exact(&mut base_nonce).is_err() {
+            return err_json("corrupt AVENC2 header");
+        }
+    }
+
     let mut dst = match fs::File::create(output) {
         Ok(f) => f,
         Err(e) => return err_json(&format!("create output failed: {e}")),
@@ -341,17 +412,30 @@ pub extern "C" fn anyvids_decrypt_file(
         let split = ct_len - TAG_LEN;
         let mut tag = [0u8; TAG_LEN];
         tag.copy_from_slice(&ct[split..]);
-        let nonce_bytes = chunk_nonce(index);
+        let nonce_bytes = if is_v2 {
+            chunk_nonce_v2(&base_nonce, index)
+        } else {
+            chunk_nonce_v1(index)
+        };
         let nonce = Nonce::from_slice(&nonce_bytes);
-        let aad = index.to_be_bytes();
-        let plain = match cipher.decrypt_in_place_detached(
-            nonce,
-            &aad,
-            &mut ct[..split],
-            &tag.into(),
-        ) {
-            Ok(()) => ct[..split].to_vec(),
-            Err(_) => return err_json("decryption failed (wrong PIN or corrupted file)"),
+        let plain = if is_v2 {
+            let mut aad = [0u8; FILE_ID_LEN + 8];
+            aad[..FILE_ID_LEN].copy_from_slice(&file_id);
+            aad[FILE_ID_LEN..].copy_from_slice(&index.to_be_bytes());
+            match cipher.decrypt_in_place_detached(nonce, &aad, &mut ct[..split], &tag.into()) {
+                Ok(()) => ct[..split].to_vec(),
+                Err(_) => {
+                    return err_json("decryption failed (wrong PIN or corrupted file)")
+                }
+            }
+        } else {
+            let aad = index.to_be_bytes();
+            match cipher.decrypt_in_place_detached(nonce, &aad, &mut ct[..split], &tag.into()) {
+                Ok(()) => ct[..split].to_vec(),
+                Err(_) => {
+                    return err_json("decryption failed (wrong PIN or corrupted file)")
+                }
+            }
         };
         if dst.write_all(&plain).is_err() {
             return err_json("write failed");
@@ -362,4 +446,71 @@ pub extern "C" fn anyvids_decrypt_file(
         return err_json(&format!("flush failed: {e}"));
     }
     json_out(serde_json::json!({ "ok": true }))
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn hex32() -> String {
+        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff".into()
+    }
+
+    #[test]
+    fn avenc2_roundtrip_and_distinct_nonces() {
+        let dir = std::env::temp_dir().join("anyvids_test_vault");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bin");
+        let b = dir.join("b.bin");
+        let ea = dir.join("a.avenc");
+        let eb = dir.join("b.avenc");
+        let da = dir.join("a.out");
+        let db = dir.join("b.out");
+        fs::write(&a, b"hello vault file A - unique payload").unwrap();
+        fs::write(&b, b"hello vault file B - different data!!").unwrap();
+
+        let key = hex32();
+        let key_c = CString::new(key.clone()).unwrap();
+        let a_c = CString::new(a.to_str().unwrap()).unwrap();
+        let ea_c = CString::new(ea.to_str().unwrap()).unwrap();
+        let b_c = CString::new(b.to_str().unwrap()).unwrap();
+        let eb_c = CString::new(eb.to_str().unwrap()).unwrap();
+
+        let r1 = anyvids_encrypt_file(a_c.as_ptr(), ea_c.as_ptr(), key_c.as_ptr());
+        let s1 = unsafe { CStr::from_ptr(r1) }.to_string_lossy().into_owned();
+        anyvids_free_string(r1);
+        assert!(s1.contains("\"ok\""), "{s1}");
+
+        let r2 = anyvids_encrypt_file(b_c.as_ptr(), eb_c.as_ptr(), key_c.as_ptr());
+        let s2 = unsafe { CStr::from_ptr(r2) }.to_string_lossy().into_owned();
+        anyvids_free_string(r2);
+        assert!(s2.contains("\"ok\""), "{s2}");
+
+        // Headers must differ (file_id + base_nonce)
+        let ha = fs::read(&ea).unwrap();
+        let hb = fs::read(&eb).unwrap();
+        assert_eq!(&ha[..6], MAGIC_V2);
+        assert_eq!(&hb[..6], MAGIC_V2);
+        assert_ne!(&ha[6..34], &hb[6..34], "file_id+nonce must differ across files");
+
+        let da_c = CString::new(da.to_str().unwrap()).unwrap();
+        let db_c = CString::new(db.to_str().unwrap()).unwrap();
+        let d1 = anyvids_decrypt_file(ea_c.as_ptr(), da_c.as_ptr(), key_c.as_ptr());
+        let ds1 = unsafe { CStr::from_ptr(d1) }.to_string_lossy().into_owned();
+        anyvids_free_string(d1);
+        assert!(ds1.contains("\"ok\""), "{ds1}");
+        assert_eq!(fs::read(&da).unwrap(), fs::read(&a).unwrap());
+
+        let d2 = anyvids_decrypt_file(eb_c.as_ptr(), db_c.as_ptr(), key_c.as_ptr());
+        let ds2 = unsafe { CStr::from_ptr(d2) }.to_string_lossy().into_owned();
+        anyvids_free_string(d2);
+        assert!(ds2.contains("\"ok\""), "{ds2}");
+        assert_eq!(fs::read(&db).unwrap(), fs::read(&b).unwrap());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
