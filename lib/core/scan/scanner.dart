@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:anyvids/core/rust/bridge.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'package:anyvids/core/rust/bridge.dart';
+import 'package:anyvids/core/settings/settings.dart';
 
 class MediaFile {
   MediaFile({
@@ -10,38 +14,51 @@ class MediaFile {
     required this.sizeBytes,
     required this.modified,
     required this.kind,
+    this.uri,
   });
 
+  /// Filesystem path when available; otherwise content URI string.
   final String path;
   final String name;
   final int sizeBytes;
   final DateTime modified;
   final String kind; // video | audio
+  /// content:// URI when discovered via MediaStore.
+  final String? uri;
 
-  String get folder => File(path).parent.path;
+  String get folder {
+    if (path.startsWith('content://')) return 'MediaStore';
+    return File(path).parent.path;
+  }
+
+  /// Preferred open target for media_kit (uri if present, else path).
+  String get playable => (uri != null && uri!.isNotEmpty) ? uri! : path;
 }
 
-/// Scans storage roots with the Rust core. The FFI call blocks, so the work
-/// runs inside a background isolate (each isolate opens its own library
-/// handle).
+/// Discovers media via MediaStore (default) or Rust deep scan (optional).
 class MediaScanner {
   MediaScanner._();
 
   static final MediaScanner instance = MediaScanner._();
 
-  /// Primary shared storage root on Android.
   static const String defaultRoot = '/storage/emulated/0';
+  static const _channel = MethodChannel('anyvids/platform');
 
   static MediaFile _fileFromMap(Map<String, dynamic> m) {
-    final path = m['path'] as String;
+    final path = m['path'] as String? ?? '';
+    final uri = m['uri'] as String?;
+    final name = path.contains('/')
+        ? path.split('/').last
+        : (uri != null ? uri.split('/').last : 'media');
     return MediaFile(
       path: path,
-      name: path.split('/').last,
-      sizeBytes: (m['size'] as num).toInt(),
+      name: name,
+      sizeBytes: (m['size'] as num?)?.toInt() ?? 0,
       modified: DateTime.fromMillisecondsSinceEpoch(
-        ((m['mtime'] as num).toInt()) * 1000,
+        ((m['mtime'] as num?)?.toInt() ?? 0) * 1000,
       ),
-      kind: m['kind'] as String,
+      kind: m['kind'] as String? ?? 'video',
+      uri: uri,
     );
   }
 
@@ -49,14 +66,39 @@ class MediaScanner {
     final core = RustCore.instance;
     final map = core.scanDirSync(root);
     final files = (map['files'] as List)
-        .map((e) => _fileFromMap(e as Map<String, dynamic>))
+        .map((e) => _fileFromMap(Map<String, dynamic>.from(e as Map)))
         .toList();
     files.sort((a, b) => b.modified.compareTo(a.modified));
     return files;
   }
 
-  /// Scans [root] recursively and returns all discovered media files,
-  /// newest first. Never throws for scan problems - returns what it found.
+  Future<List<MediaFile>> _scanMediaStore({String kind = 'all'}) async {
+    try {
+      final raw = await _channel.invokeMethod<String>('queryMediaStore', {
+        'kind': kind,
+      });
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (decoded['files'] as List? ?? [])
+          .map((e) => _fileFromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      list.sort((a, b) => b.modified.compareTo(a.modified));
+      return list;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Primary entry: respects [SettingsService.deepScanEnabled].
+  Future<List<MediaFile>> scanLibrary({String kind = 'all'}) async {
+    final deep = SettingsService.instance.deepScanEnabled;
+    if (deep) {
+      return scanRoot(defaultRoot);
+    }
+    return _scanMediaStore(kind: kind);
+  }
+
+  /// Rust recursive scan (deep). Prefer [scanLibrary] for UI.
   Future<List<MediaFile>> scanRoot(String root) async {
     try {
       return await compute(_scanIsolate, root);

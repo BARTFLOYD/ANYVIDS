@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:anyvids/app/theme.dart';
@@ -177,7 +178,41 @@ class _SettingsPageState extends State<SettingsPage> {
               }
             },
           ),
-          const _SectionHeader('About'),
+          
+          const _SectionHeader('Library'),
+          AnimatedBuilder(
+            animation: s,
+            builder: (context, _) {
+              return SwitchListTile(
+                secondary: const Icon(Icons.folder_special_outlined),
+                title: const Text('Deep scan (all files)'),
+                subtitle: const Text(
+                  'Off: MediaStore index (recommended). On: recursive scan — may need All files access.',
+                ),
+                value: s.deepScanEnabled,
+                onChanged: (v) async {
+                  if (v) {
+                    final status = await Permission.manageExternalStorage.request();
+                    if (!status.isGranted) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'All files access is required for deep scan. Enable it in system settings.',
+                            ),
+                          ),
+                        );
+                        await openAppSettings();
+                      }
+                      return;
+                    }
+                  }
+                  await s.setDeepScanEnabled(v);
+                },
+              );
+            },
+          ),
+const _SectionHeader('About'),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: const Text('ANYVIDS'),

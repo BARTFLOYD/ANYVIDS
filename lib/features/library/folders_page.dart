@@ -23,7 +23,7 @@ class _FoldersPageState extends State<FoldersPage> {
 
   Future<void> _scan() async {
     setState(() => _scanning = true);
-    final files = await MediaScanner.instance.scanRoot(MediaScanner.defaultRoot);
+    final files = await MediaScanner.instance.scanLibrary(kind: 'video');
     final videos = files.where((f) => f.kind == 'video').toList();
     if (!mounted) return;
     setState(() {

@@ -18,7 +18,10 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     return openDatabase(
       p.join(dir, 'anyvids.db'),
-      version: 1,
+      version: 2,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE history(
@@ -39,8 +42,29 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             playlist_id INTEGER NOT NULL,
             path TEXT NOT NULL,
-            position INTEGER NOT NULL
+            position INTEGER NOT NULL,
+            FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
           )''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('PRAGMA foreign_keys = OFF');
+          await db.execute('ALTER TABLE playlist_items RENAME TO playlist_items_old');
+          await db.execute('''
+            CREATE TABLE playlist_items(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              playlist_id INTEGER NOT NULL,
+              path TEXT NOT NULL,
+              position INTEGER NOT NULL,
+              FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
+            )''');
+          await db.execute('''
+            INSERT INTO playlist_items (id, playlist_id, path, position)
+            SELECT id, playlist_id, path, position FROM playlist_items_old
+          ''');
+          await db.execute('DROP TABLE playlist_items_old');
+          await db.execute('PRAGMA foreign_keys = ON');
+        }
       },
     );
   }

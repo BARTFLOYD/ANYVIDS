@@ -27,6 +27,7 @@ class SettingsService extends ChangeNotifier {
   static const _kBioGate = 'biometric_gate';
   static const _kThemeMode = 'theme_mode';
   static const _kAccent = 'accent_argb';
+  static const _kDeepScan = 'deep_scan_enabled';
 
   // ---- getters / setters ----
 
@@ -89,4 +90,14 @@ class SettingsService extends ChangeNotifier {
     await _prefs.setInt(_kAccent, argb);
     notifyListeners();
   }
+
+  /// When true, library uses Rust recursive scan (may need All-files access).
+  /// Default false: MediaStore index (Play-friendly).
+  bool get deepScanEnabled =>
+      _ready && (_prefs.getBool(_kDeepScan) ?? false);
+  Future<void> setDeepScanEnabled(bool v) async {
+    await _prefs.setBool(_kDeepScan, v);
+    notifyListeners();
+  }
 }
+

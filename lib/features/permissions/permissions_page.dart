@@ -4,7 +4,7 @@ import 'package:permission_handler/permission_handler.dart';
 class PermissionsPage extends StatefulWidget {
   const PermissionsPage({super.key, this.onGranted});
 
-  /// Called after storage permission is granted, to navigate onward.
+  /// Called after media/storage permission is granted, to navigate onward.
   final VoidCallback? onGranted;
 
   @override
@@ -15,8 +15,10 @@ class _PermissionsPageState extends State<PermissionsPage> {
   bool _busy = false;
 
   Future<bool> _check() async {
+    if (await Permission.videos.isGranted || await Permission.audio.isGranted) {
+      return true;
+    }
     if (await Permission.storage.isGranted) return true;
-    // Android 11+ (API 30+): MANAGE_EXTERNAL_STORAGE.
     if (await Permission.manageExternalStorage.isGranted) return true;
     return false;
   }
@@ -24,23 +26,31 @@ class _PermissionsPageState extends State<PermissionsPage> {
   Future<void> _request() async {
     setState(() => _busy = true);
     try {
-      // Ask for the best available option first.
-      var status = await Permission.manageExternalStorage.request();
-      if (!status.isGranted) {
-        status = await Permission.storage.request();
+      // Prefer scoped media permissions (Play-friendly).
+      final statuses = await [
+        Permission.videos,
+        Permission.audio,
+      ].request();
+      var granted = statuses.values.any((s) => s.isGranted);
+      if (!granted) {
+        final storage = await Permission.storage.request();
+        granted = storage.isGranted;
       }
-      final granted = status.isGranted || await _check();
+      // Do NOT request MANAGE_EXTERNAL_STORAGE here — optional deep scan
+      // is enabled later from Settings and requests it only then.
+      final ok = granted || await _check();
       if (!mounted) return;
-      if (granted) {
+      if (ok) {
         widget.onGranted?.call();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-                'Storage access is required to find your videos. Enable "All files access" in system settings.'),
+              'Media access is required for your library. You can enable it in system settings.',
+            ),
           ),
         );
-        openAppSettings();
+        await openAppSettings();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -58,17 +68,16 @@ class _PermissionsPageState extends State<PermissionsPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.folder_open,
-                  size: 72, color: theme.colorScheme.primary),
+              Icon(Icons.folder_open, size: 72, color: theme.colorScheme.primary),
               const SizedBox(height: 24),
               Text(
-                'Allow access to your files',
+                'Allow access to your media',
                 style: theme.textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
               Text(
-                'ANYVIDS scans your device storage locally to build your video library. Nothing is uploaded anywhere.',
+                'ANYVIDS builds your library from videos and music already on this device. Nothing is uploaded.',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),

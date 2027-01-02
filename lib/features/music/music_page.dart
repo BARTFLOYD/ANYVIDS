@@ -37,17 +37,7 @@ class _MusicPageState extends State<MusicPage> {
       _error = null;
     });
     try {
-      final root = Directory('/storage/emulated/0');
-      if (!root.existsSync()) {
-        setState(() {
-          _loading = false;
-          _error = 'Storage not available';
-        });
-        return;
-      }
-      final result = await MediaScanner.instance.scanRoot(root.path);
-      final audio = result.where((f) => f.kind == 'audio').toList()
-        ..sort((a, b) => b.modified.compareTo(a.modified));
+      final audio = await MediaScanner.instance.scanLibrary(kind: 'audio');
       if (!mounted) return;
       setState(() {
         _tracks = audio;

@@ -90,3 +90,14 @@ Applied audit remediation without capability loss:
 | M-02/M-03 | Remove unused riverpod + home_widget |
 
 Rust unit test `avenc2_roundtrip_and_distinct_nonces` added (run in CI/native host).
+
+## 2027-01-02 — Wave 2 library + DB
+
+| ID | Fix |
+|----|-----|
+| H-04 | Dual library: MediaStore default + optional Deep scan (MES on demand) |
+| M-06 | SQLite v2 + FOREIGN KEY ON DELETE CASCADE |
+| M-07 | History timer 15s; AB loop 400ms |
+| Player | Open `playable` (content URI or path) |
+
+Permissions onboarding requests videos/audio first — not All-files.

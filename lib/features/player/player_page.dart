@@ -111,7 +111,7 @@ class _PlayerPageState extends State<PlayerPage> {
     });
 
     // Save position every 5s.
-    _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _saveTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       final pos = _player.state.position.inMilliseconds;
       final dur = _player.state.duration.inMilliseconds;
       if (dur > 0) {
@@ -124,7 +124,7 @@ class _PlayerPageState extends State<PlayerPage> {
     });
 
     // AB repeat watcher.
-    _abTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+    _abTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
       final s = _abStart;
       final e = _abEnd;
       if (s == null || e == null) return;
@@ -150,7 +150,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final pos = h?['position_ms'] ?? 0;
       // Resume only if there is meaningful progress left.
       if (dur > 0 && pos > 3000 && pos < dur * 0.95) {
-        await _player.open(Media(f.path));
+        await _player.open(Media(f.playable));
         await _player.seek(Duration(milliseconds: pos));
         _resumeDone = true;
         if (mounted) {
@@ -161,7 +161,7 @@ class _PlayerPageState extends State<PlayerPage> {
         return;
       }
     }
-    await _player.open(Media(f.path));
+    await _player.open(Media(f.playable));
 
     // Apply saved hardware/software decode preference.
     final hw = SettingsService.instance.hwDecodeDefault;

@@ -1,10 +1,14 @@
 package app.anyvids.player
 
 import android.app.PictureInPictureParams
+import android.content.ContentUris
 import android.os.Build
+import android.provider.MediaStore
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -44,17 +48,100 @@ class MainActivity : FlutterFragmentActivity() {
                     val b = window.attributes.screenBrightness
                     result.success(if (b < 0f) 0.5 else b.toDouble())
                 }
+                "queryMediaStore" -> {
+                    try {
+                        val kind = (call.arguments as? Map<*, *>)?.get("kind") as? String ?: "all"
+                        result.success(queryMediaStore(kind))
+                    } catch (e: Exception) {
+                        result.error("mediastore", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
     }
 
-    /** Accept bare Number or {"value": Number} from Dart MethodChannel. */
     private fun brightnessArg(arguments: Any?): Double {
         return when (arguments) {
             is Number -> arguments.toDouble()
             is Map<*, *> -> (arguments["value"] as? Number)?.toDouble() ?: 0.5
             else -> 0.5
         }
+    }
+
+    /** Returns JSON string: {"files":[{path,size,mtime,ext,kind,uri}, ...]} */
+    private fun queryMediaStore(kind: String): String {
+        val files = JSONArray()
+        val resolver = contentResolver
+        fun scan(
+            collection: android.net.Uri,
+            idCol: String,
+            dataCol: String?,
+            sizeCol: String,
+            dateCol: String,
+            mediaKind: String,
+        ) {
+            val projection = mutableListOf(idCol, sizeCol, dateCol)
+            if (dataCol != null) projection.add(dataCol)
+            resolver.query(collection, projection.toTypedArray(), null, null, "$dateCol DESC")
+                ?.use { c ->
+                    val iId = c.getColumnIndexOrThrow(idCol)
+                    val iSize = c.getColumnIndexOrThrow(sizeCol)
+                    val iDate = c.getColumnIndexOrThrow(dateCol)
+                    val iData = if (dataCol != null) c.getColumnIndex(dataCol) else -1
+                    while (c.moveToNext()) {
+                        val id = c.getLong(iId)
+                        val size = c.getLong(iSize)
+                        val mtime = c.getLong(iDate) // DATE_MODIFIED is seconds
+                        val path = if (iData >= 0) c.getString(iData) ?: "" else ""
+                        val uri = ContentUris.withAppendedId(collection, id).toString()
+                        val name = if (path.isNotEmpty()) path.substringAfterLast('/') else "media_$id"
+                        val ext = name.substringAfterLast('.', missingDelimiterValue = "").lowercase()
+                        val obj = JSONObject()
+                        obj.put("path", if (path.isNotEmpty()) path else uri)
+                        obj.put("size", size)
+                        obj.put("mtime", mtime)
+                        obj.put("ext", ext)
+                        obj.put("kind", mediaKind)
+                        obj.put("uri", uri)
+                        files.put(obj)
+                    }
+                }
+        }
+
+        val videoCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        val audioCollection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        }
+
+        if (kind == "all" || kind == "video") {
+            scan(
+                videoCollection,
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.DATA,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.DATE_MODIFIED,
+                "video",
+            )
+        }
+        if (kind == "all" || kind == "audio") {
+            scan(
+                audioCollection,
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+                "audio",
+            )
+        }
+        val root = JSONObject()
+        root.put("files", files)
+        return root.toString()
     }
 }

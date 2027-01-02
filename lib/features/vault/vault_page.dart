@@ -337,7 +337,7 @@ class _VaultFilesPageState extends State<_VaultFilesPage> {
 
   Future<void> _import() async {
     // Pick a file by scanning Videos, like the player's sibling approach.
-    final files = await MediaScanner.instance.scanRoot(MediaScanner.defaultRoot);
+    final files = await MediaScanner.instance.scanLibrary(kind: 'video');
     final videos = files.where((f) => f.kind == 'video').toList();
     if (!mounted) return;
     final picked = await showModalBottomSheet<MediaFile>(
